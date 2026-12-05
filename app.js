@@ -50,7 +50,7 @@ const mengeText = (x, e) => {
   return zahl(x) + ' ' + EINHEIT[e];
 };
 const euro = x => x.toFixed(2).replace('.', ',') + ' €';
-const kcalText = x => Math.round(x).toLocaleString('de-DE') + ' kcal';
+const kcalText = x => (Math.round(x / 10) * 10).toLocaleString('de-DE') + ' kcal';
 const halbe = x => { const h = Math.max(1, Math.round(x * 2)); const g = Math.floor(h / 2); return g === 0 ? '½' : (h % 2 ? g + '½' : String(g)); };
 const parseZahl = s => { const v = parseFloat(String(s).trim().replace(',', '.')); return isNaN(v) ? null : v; };
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -58,6 +58,7 @@ const emoji = g => (g && DATA.EMOJI[g.id]) || '🍽️';
 
 function kuechenMenge(z, menge) {
   const m = DATA.MASS[z.id];
+  if (!m && z.e === 'DOSE') return [`${halbe(menge)} ${menge > 1.01 ? 'Dosen' : 'Dose'}`, z.name.replace(' (Dose)', '')];
   if (!m) return [mengeText(menge, z.e), z.name.replace(' (Dose)', '')];
   const [ein, mehr, pro, loeffel] = m;
   if (loeffel) return [`${halbe(menge / pro)} ${ein}`, z.name];
@@ -67,7 +68,7 @@ function kuechenMenge(z, menge) {
 function eingabeEinheit(z) {
   const m = DATA.MASS[z.id];
   if (!m) return [EINHEIT[z.e], 1];
-  return [m[3] ? m[0] : 'Stk', m[2]];
+  return [m[3] ? m[0] : (m[4] || 'Stk'), m[2]];
 }
 function vorratText(z, menge) {
   const m = DATA.MASS[z.id];
@@ -109,7 +110,8 @@ const LEER = { f: false, b: false, g: false, m: false, id: null, vg: {}, vf: {},
 const log = d => Object.assign({}, LEER, S.logs[d] || {});
 const setLog = (d, l) => { S.logs[d] = l; save(); };
 
-const rotWoche = d => ((Math.round(tageZwischen(S.start, samstagVon(d)) / 7) % 4) + 4) % 4;
+const NW = DATA.ROTATION.length;
+const rotWoche = d => ((Math.round(tageZwischen(S.start, samstagVon(d)) / 7) % NW) + NW) % NW;
 const tagIdx = d => tageZwischen(samstagVon(d), d);
 function geplant(w, t) {
   const o = S.overrides[`${w}-${t}`];
@@ -288,10 +290,10 @@ function seitePlan() {
   const h = heute(), akt = rotWoche(h);
   if (U.planWoche === null) U.planWoche = akt;
   const w = U.planWoche;
-  const sa = plusTage(samstagVon(h), 7 * ((((w - akt) % 4) + 4) % 4));
+  const sa = plusTage(samstagVon(h), 7 * ((((w - akt) % NW) + NW) % NW));
   return `
-  <div class="kopfzeile"><div class="grow"><h1>Plan</h1><div class="sub">4 Wochen · 20 Gerichte · tippen für Rezept & Tauschen</div></div></div>
-  ${seg([0, 1, 2, 3].map(i => 'W' + (i + 1) + (i === akt ? ' •' : '')), w, 'planWoche')}
+  <div class="kopfzeile"><div class="grow"><h1>Plan</h1><div class="sub">${NW} Wochen · ${DATA.GERICHTE.length} Gerichte · tippen für Rezept & Tauschen</div></div></div>
+  ${seg(DATA.ROTATION.map((_, i) => 'W' + (i + 1) + (i === akt ? ' •' : '')), w, 'planWoche')}
   <div class="zeile hinweis"><span class="grow grau">${w === akt ? 'Läuft gerade' : 'Startet am ' + kurz(sa)}</span>
     <button class="link" data-a="wocheSetzen">Aktuelle Woche ändern</button></div>
   ${[0, 1, 2, 3, 4, 5, 6].map(t => {
@@ -430,7 +432,7 @@ function modalHtml() {
       <div class="zeile gap ende"><button class="link" data-a="tauschOriginal">Original wiederherstellen</button><button class="link" data-a="zu">Schließen</button></div>`;
   } else if (m.typ === 'woche') {
     const akt = rotWoche(heute());
-    inner = `<h2>Welche Planwoche läuft gerade?</h2>${[0, 1, 2, 3].map(w =>
+    inner = `<h2>Welche Planwoche läuft gerade?</h2>${DATA.ROTATION.map((_, w) => w).map(w =>
       `<button class="wahl ${w === akt ? 'an' : ''}" data-a="wocheWahl" data-w="${w}">📅  Woche ${w + 1}</button>`).join('')}
       <div class="zeile ende"><button class="link" data-a="zu">Abbrechen</button></div>`;
   } else if (m.typ === 'vorrat') {
